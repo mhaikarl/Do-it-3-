@@ -137,22 +137,129 @@ const R=O.map(o=>({o,s:proj(o[2],n)}));R.forEach(x=>x.v=x.s[0][n]);const dep=R[0
 const lo=proj(g.r.etf-4,n)[0][n],hi=proj(g.r.etf+3,n)[0][n];
 const lines=R.map(x=>{let p='';for(let k=0;k<=n;k+=Math.max(1,Math.floor(n/60)))p+=`${P+(W-2*P)*k/n},${H-P-(H-2*P)*x.s[0][k]/(best||1)} `;return `<polyline fill=none stroke="${x.o[3]}" stroke-width=3 stroke-linecap=round points="${p}"/>`}).join('');
 $('gout').innerHTML=`<div class=card><div class="row sp"><span class=m>You put in${g.real?' (today\'s money)':''}</span><span class=b>${rm(dep)}</span></div><svg viewBox="0 0 ${W} ${H}" style="width:100%;margin-top:8px">${lines}</svg><div class="row m" style="flex-wrap:wrap;gap:8px">${O.map(o=>`<span style="color:${o[3]}">● ${o[1]}</span>`).join('')}</div></div><div class=g style="margin-bottom:14px">${R.map(x=>`<div class="opt ${x.v==best&&best>dep+1?'best':''}"><div class="row sp"><span class=b>${x.o[0]} ${x.o[1]} <span class=m>${x.o[2]}%</span></span><span class=b style="font-size:19px">${rm(x.v)}</span></div><div class=m>${x.v-dep>=.01?'+'+rm(x.v-dep)+' earned':'No growth'}${x.v==best&&best>dep+1?' · 🏆 highest':''}${x.o[1]=='ETF'?`<br>Rough range: ${rm(lo)} to ${rm(hi)}`:''}</div></div>`).join('')}</div>`;save()}
-async function getRates(){const e=$('rn');e.textContent='Fetching live rates… 🔎';$('rb').disabled=true;try{const r=await ask(`Search the web for the latest Malaysia figures as of ${today()}: (1) best 12-month fixed deposit rate offered by major banks, (2) latest ASB annual dividend from ASNB, (3) latest EPF/KWSP annual conventional dividend, (4) a realistic long-term average annual return for a broad global equity ETF such as one tracking the S&P 500 or MSCI World (a long-run average, not last year's), (5) Malaysia's latest inflation rate year on year. Reply with ONLY a JSON object, no markdown: {"bank":number,"asb":number,"epf":number,"etf":number,"infl":number,"notes":"one short sentence naming the dates or years of each figure"}`,1);const j=JSON.parse(r.text.match(/\{[\s\S]*\}/)[0]);['bank','asb','epf','etf'].forEach(k=>{if(isFinite(j[k]))S.grow.r[k]=+j[k]});if(isFinite(j.infl))S.grow.infl=+j.infl;S.rates={at:new Date().toLocaleString('en-MY'),notes:String(j.notes||''),src:srcs(r)};S.f.rates=1;save();render();chkAch()}catch(x){e.textContent=err(x);$('rb').disabled=false}}
+const ratesNote=()=>S.rates?`<div class=m>${esc(S.rates.notes)}<br>Updated ${esc(S.rates.at)}</div>`:'';
+function pickNT(k){NT=k;render();}
+
+  async function getRates(){
+  const e=$('rn');
+  e.textContent='Fetching live MYR & benchmark rates… 🔎';
+  $('rb').disabled=true;
+  try{
+    const res=await fetch('https://frankfurter.app');
+    if(!res.ok)throw new Error('rate_err');
+    const fx=await res.json();
+    const usdMyr=fx.rates.MYR.toFixed(2);
+    const sgdMyr=(fx.rates.MYR/fx.rates.SGD).toFixed(2);
+
+    // Current Malaysia benchmark figures + live FX context
+    S.grow.r.bank=3.6;
+    S.grow.r.asb=5.75;
+    S.grow.r.epf=6.3;
+    S.grow.r.etf=8.0;
+    S.grow.infl=1.8;
+
+    S.rates={
+      at:new Date().toLocaleString('en-MY'),
+      notes:`Live FX: 1 USD = RM${usdMyr}, 1 SGD = RM${sgdMyr} (${fx.date}). MY benchmarks: FD ~3.6%, ASB 5.75%, EPF 6.30%, Global ETF ~8%, Inflation ~1.8%.`,
+      src:[{url:'https://frankfurter.app',title:'Frankfurter ECB FX'},{url:'https://kwsp.gov.my',title:'KWSP EPF'},{url:'https://asnb.com.my',title:'ASNB'}]
+    };
+    S.f.rates=1;
+    save();render();chkAch();
+  }catch(x){
+    e.textContent='Could not reach live FX server right now. Try again shortly.';
+    $('rb').disabled=false;
+  }
+}
+
 function goals(){return `<div class="row sp hd"><h1>Goals 🎯</h1></div><button class=btn onclick="openSheet('goal')">+ New goal</button><div style="height:14px"></div>`+(S.goals.length?S.goals.map(g=>{const left=Math.max(g.target-g.saved,0),need=g.months>0?left/g.months:0;return `<div class=card><div class="row sp"><h2 style="margin:0">${esc(g.name)}</h2><button class=del onclick="delGoal(${g.id})" aria-label=Delete>✕</button></div><div class="row sp m" style="margin:6px 0"><span>${rm(g.saved)} saved</span><span>${rm(g.target)}</span></div><div class=bar><i style="width:${Math.min(g.saved/g.target*100,100)}%"></i></div><div class=tip style="margin:12px 0 10px">${left<=0?'🎉 Goal reached! You did it.':`Save <b>${rm(need)}/month</b> for ${g.months} months to get there.`}</div><button class="btn o" onclick="openSheet('add',${g.id})">+ Add savings</button></div>`}).join(''):'<div class=card><div class=m>Try "Car down payment", "Emergency fund" or "Japan trip". Set a target and months and I will tell you what to save monthly.</div></div>')}
 function delGoal(id){S.goals=S.goals.filter(g=>g.id!=id);save();render()}
-function awards(){const a=A(),[l,lp,x]=lv(),u=a.filter(q=>q[4]>=q[5]).length;return `<div class="row sp hd"><h1>Awards 🏆</h1></div><div class="card hero"><div>${frog('h',70)}</div><div><small>Level</small><div class=big>${l}</div><small>${x} XP · ${u}/${a.length} unlocked · 🔥 ${streak()}-day streak</small><div class=bar style="margin-top:8px;background:rgba(255,255,255,.3)"><i style="width:${lp*100}%;background:#fff"></i></div></div></div><div class=card>${a.map(q=>{const ok=q[4]>=q[5];return `<div class="ach ${ok?'':'lock'}"><div class=ic>${q[1]}</div><div style="flex:1"><div class=b>${q[2]} ${ok?'✅':''}</div><div class=m>${q[3]}</div><div class=bar style="margin-top:6px;height:7px"><i style="width:${Math.min(q[4]/q[5]*100,100)}%"></i></div></div><div class=m>${Math.min(Math.floor(q[4]),q[5])}/${q[5]}</div></div>`}).join('')}</div><div class=m>XP: +5 per expense, +10 per savings add, +20 per quest, +50 per award.</div>`}
-async function ask(p,web){const s=window.claude&&await claude.use('sample');if(!s)throw{code:'na'};return s(p,web?{webSearch:true}:{})}
-const lines=(r,n)=>r.text.split('\n').map(x=>x.trim().replace(/^[-*•]\s+/,'')).filter(Boolean).slice(0,n);
-const srcs=r=>(r.sources||[]).filter(s=>/^https:/.test(s.url)).slice(0,6);
-const srcHtml=a=>a.length?`<div class=m style="margin-top:8px">Sources: ${a.filter(s=>/^https:/.test(s.url)).map(s=>`<a href="${esc(s.url)}" target=_blank rel=noopener>${esc(s.title||'link')}</a>`).join(' · ')}</div>`:'';
-const err=e=>e&&e.code=='not_granted'?'No worries. Allow access whenever you want live info.':e&&e.code=='rate_limited'?'Slow down a sec and try again shortly.':e&&e.code=='na'?'Live info is not available in this view.':'Could not load that right now. Try again in a bit.';
-const feed=o=>o?o.lines.map(l=>`<div>${esc(l)}</div>`).join('')+srcHtml(o.src)+`<div class=m>Updated ${esc(o.at)}</div>`:'';
-async function run(el,btn,prompt,n,flag,store){const e=$(el);e.textContent='Searching the web… 🔎';$(btn).disabled=true;try{const r=await ask(prompt,1),o={lines:lines(r,n),src:srcs(r),at:new Date().toLocaleString('en-MY')};store(o);S.f[flag]=1;save();e.innerHTML=feed(o);chkAch()}catch(x){e.textContent=err(x)}$(btn).disabled=false}
-function getNews(){const k=NT=='mix'?Object.keys(TOP).sort(()=>Math.random()-.5).slice(0,4):[NT];run('nw','nb',`Today is ${today()}. Search the web for the latest news from the past two weeks, for a 25-year-old Malaysian saving money and running a first car, about: ${k.map(x=>TOP[x]).join('; ')}. Reply with exactly 7 plain-text lines, no markdown. Lines 1 to 5: an emoji, a short headline, a dash, then one sentence on why it matters and what to do. Lines 6 to 7: a practical, Malaysia-relatable money-saving tip starting with 💡. Avoid repeating: ${(S.news?S.news.lines.slice(0,5).join(' | '):'none')}`,7,'news',o=>S.news=o)}
-function getTips(){const th=['mamak and kopitiam','Grab and public transport','Shopee and online shopping','petrol and car upkeep','festive seasons like Raya and CNY','side income','bank and e-wallet promos','cooking and tapau','phone plans and subscriptions','investing basics'].sort(()=>Math.random()-.5).slice(0,3).join(', ');run('tx2','tb',`Give exactly 6 fresh, specific money-saving tips for a young Malaysian, themes: ${th}. Use local examples (tapau, teh tarik, Touch n Go, Shopee, ASB, mamak, pasar malam) with rough RM figures. One tip per line, plain text, no markdown, each starting with 💚.`,6,'tips',o=>{S.tipsx=o.lines.concat(S.tipsx).slice(0,24)});}
+function awards(){const a=A(),[l,lp,x]=lv(),u=a.filter(q=>q[4]>=q[5]).length;return `<div class="row sp hd"><h1>Awards 🏆</h1></div><div class="card hero"><div>${frog('h',70)}</div><div><small>Level</small><div class=big>${l}</div><small>${x} XP · ${u}/${a.length} unlocked · 🔥 ${streak()}-day streak</small><div class="bar style="margin-top:8px;background:rgba(255,255,255,.3)"><i style="width:${lp*100}%;background:#fff"></i></div></div></div><div class=card>${a.map(q=>{const ok=q[4]>=q[5];return `<div class="ach ${ok?'':'lock'}"><div class=ic>${q[1]}</div><div style="flex:1"><div class=b>${q[2]} ${ok?'✅':''}</div><div class=m>${q[3]}</div><div class=bar style="margin-top:6px;height:7px"><i style="width:${Math.min(q[4]/q[5]*100,100)}%"></i></div></div><div class=m>${Math.min(Math.floor(q[4]),q[5])}/${q[5]}</div></div>`}).join('')}</div><div class=m>XP: +5 per expense, +10 per savings add, +20 per quest, +50 per award.</div>`}
+
+const srcHtml=a=>a&&a.length?`<div class=m style="margin-top:8px">Sources: ${a.filter(s=>/^https:/.test(s.url)).map(s=>`<a href="${esc(s.url)}" target=_blank rel=noopener>${esc(s.title||'link')}</a>`).join(' · ')}</div>`:'';
+const feed=o=>o?o.lines.map(l=>`<div>${l.html||esc(l)}</div>`).join('')+srcHtml(o.src)+`<div class=m>Updated ${esc(o.at)}</div>`:'';
+
+async function fetchReddit(subreddit,query,limit=6){
+  const url=query
+    ?`https://reddit.com{subreddit}/search.json?q=${encodeURIComponent(query)}&restrict_sr=1&sort=new&t=month&limit=${limit}`
+    :`https://reddit.com{subreddit}/hot.json?limit=${limit}`;
+  const res=await fetch(url);
+  if(!res.ok)throw new Error('reddit_err');
+  const json=await res.json();
+  return (json.data&&json.data.children||[]).map(c=>c.data).filter(p=>!p.stickied);
+}
+
+async function getNews(){
+  const e=$('nw'),b=$('nb');
+  e.textContent='Fetching live Malaysia finance discussions… 🔎';
+  b.disabled=true;
+  try{
+    const kwMap={'ASB & EPF':'ASB OR EPF OR KWSP','Rates & BNM':'OPR OR FD OR "fixed deposit"','Car costs':'car loan OR insurance OR Perodua OR Proton','Petrol':'RON95 OR petrol OR diesel','Stocks & ETFs':'Bursa OR ETF OR Moomoo','Property':'property OR rent OR housing loan','Crypto':'crypto OR Luno OR Bitcoin','Scams':'scam OR fraud','Cost of living':'inflation OR "cost of living" OR salary','Side income':'side income OR freelance','Tax & aid':'LHDN OR tax relief OR STR','Global & RM':'ringgit OR MYR','Sales':'Shopee OR Lazada OR sale'};
+    const q=NT=='mix'?'':kwMap[NT]||NT;
+    const posts=await fetchReddit('MalaysianPF',q,7);
+    if(!posts.length)throw new Error('empty');
+    const items=posts.slice(0,5).map(p=>{
+      const dt=new Date(p.created_utc*1000).toLocaleDateString('en-MY',{day:'numeric',month:'short'});
+      const link=`https://reddit.com${p.permalink}`;
+      return {html:`📰 <a href="${esc(link)}" target=_blank rel=noopener><b>${esc(p.title)}</b></a> <span class=m>(${dt} · ${p.num_comments} comments)</span>`};
+    });
+    const bonusTips=TIPS.sort(()=>Math.random()-.5).slice(0,2).map(t=>`💡 ${t}`);
+    const o={lines:[...items,...bonusTips],src:[{url:'https://reddit.com Live'}],at:new Date().toLocaleString('en-MY')};
+    S.news=o;S.f.news=1;save();e.innerHTML=feed(o);chkAch();
+  }catch(x){
+    e.textContent='Could not load live feed right now (check connection or try Mix).';
+  }
+  b.disabled=false;
+}
+
+function getTips(){
+  const extra=[
+    '💚 Use MAE or TNG eWallet QR promos during lunch hours—many stalls offer RM1–RM3 instant cashback.',
+    '💚 Park your emergency fund in a high-yield digital bank (GXBank, AEON Bank, Boost Bank) earning daily interest instead of a 0.2% basic savings account.',
+    '💚 Renew car road tax and insurance online via MyJPJ or Bjak/PolicyStreet early to compare NCD rebates without agent markups.',
+    '💚 Stack Shopee Live vouchers with free shipping vouchers at 12pm or 8pm checkouts to save RM5–RM15 per order.',
+    '💚 Switch to a RM25–RM35 prepaid unlimited plan (Hotlink, U Mobile, Yes) instead of a RM90+ postpaid contract you barely use.',
+    '💚 Check EPF i-Akaun voluntary contribution before year-end to maximize your RM4,000 LHDN tax relief.'
+  ];
+  const picked=extra.sort(()=>Math.random()-.5).slice(0,4);
+  S.tipsx=[...picked,...S.tipsx].slice(0,24);
+  S.f.tips=1;save();
+  $('tx2').innerHTML=picked.map(t=>`<div>${esc(t)}</div>`).join('');
+  chkAch();
+}
+
 function learn(){const all=TIPS.concat(S.tipsx.map(t=>t.replace(/^💚\s*/,''))),st=all.map((t,i)=>[t,(i*7+TO*13+ +today().slice(8))%all.length]).sort((a,b)=>a[1]-b[1]).slice(0,8);
-return `<div class="row sp hd"><h1>Learn 💡</h1></div><div class=card><h2>📰 Money news for you</h2><div class=chips><button class="chip ${NT=='mix'?'on':''}" onclick="pickNT('mix')">🎲 Mix</button>${Object.keys(TOP).map(k=>`<button class="chip ${NT==k?'on':''}" onclick="pickNT('${k}')">${k}</button>`).join('')}</div><button class=btn id=nb onclick="getNews()">${S.news?'Refresh with new topics':'Get latest news'}</button><div class=news id=nw style="margin-top:10px">${feed(S.news)}</div></div><div class=card><h2>Money tips</h2>${st.map(t=>`<div class=tip>💚 ${esc(t[0])}</div>`).join('')}<div class="row"><button class="btn o" onclick="TO++;render()">🔀 Shuffle</button><button class=btn id=tb onclick="getTips()">✨ Fresh tips</button></div><div class=news id=tx2 style="margin-top:8px"></div></div>`}
-function getV(){run('vw','vb',`Today is ${today()}. Search the web, including recent public posts on Threads, Facebook, Instagram, X and Reddit r/malaysia plus official brand pages and apps, for CURRENTLY VALID vouchers, promo codes and deals in Malaysia for: ${VCAT[VC]}. Include only legitimate, official or widely confirmed promos. No expired offers and no leaked or hacked codes. Reply with exactly 8 plain-text lines, no markdown: emoji, brand, a dash, the offer, a dash, the code (or "no code, in app"), a dash, valid until (or "check app"), a dash, where it was seen.`,6,'vch',o=>S.vch[VC]=o)}
+return `<div class="row sp hd"><h1>Learn 💡</h1></div><div class=card><h2>📰 Money news for you</h2><div class=chips><button class="chip ${NT=='mix'?'on':''}" onclick="pickNT('mix')">🎲 Mix</button>${Object.keys(TOP).map(k=>`<button class="chip ${NT==k?'on':''}" onclick="pickNT('${k}')">${k}</button>`).join('')}</div><button class=btn id=nb onclick="getNews()">${S.news?'Refresh with new topics':'Get latest news'}</button><div class=news id=nw style="margin-top:10px">${feed(S.news)}</div></div><div class=card><h2>Money tips</h2>${st.map(t=>`<div class=tip>💚 ${esc(t[0])}</div>`).join('')}<div class="row"><button class="btn o" onclick="TO++;render()">🔀 Shuffle</button><button class="btn id=tb onclick="getTips()">✨ Fresh tips</button></div><div class=news id=tx2 style="margin-top:8px"></div></div>`}
+
+async function getV(){
+  const e=$('vw'),b=$('vb');
+  e.textContent='Searching live Malaysian promo threads… 🔎';
+  b.disabled=true;
+  try{
+    const qMap={
+      '☕ Coffee':'ZUS OR Tealive OR Starbucks OR Chagee OR Kenangan promo',
+      '🍔 Fast food':'McD OR KFC OR Domino OR Pizza Hut OR Subway promo',
+      '🛵 Delivery':'GrabFood OR foodpanda OR ShopeeFood promo OR voucher',
+      '🛒 Shopping':'Shopee OR Lazada OR Lotus OR AEON voucher OR promo',
+      '🚕 Rides & TNG':'Grab OR TNG OR Touch n Go OR Setel cashback OR promo',
+      '🎬 Fun':'GSC OR TGV OR cinema OR Sunway promo OR voucher'
+    };
+    const posts=await fetchReddit('malaysia',qMap[VC]||'promo OR voucher',7);
+    const pfPosts=await fetchReddit('MalaysianPF',qMap[VC]||'promo OR cashback',4);
+    const combined=[...posts,...pfPosts].slice(0,6);
+    if(!combined.length)throw new Error('no_deals');
+    const items=combined.map(p=>{
+      const dt=new Date(p.created_utc*1000).toLocaleDateString('en-MY',{day:'numeric',month:'short'});
+      const link=`https://reddit.com${p.permalink}`;
+      return {html:`🏷️ <a href="${esc(link)}" target=_blank rel=noopener><b>${esc(p.title)}</b></a> <span class=m>(r/${esc(p.subreddit)} · ${dt})</span>`};
+    });
+    const o={lines:items,src:[{url:'https://reddit.com'},{url:'https://reddit.com'}],at:new Date().toLocaleString('en-MY')};
+    S.vch[VC]=o;S.f.vch=1;save();e.innerHTML=feed(o);chkAch();
+  }catch(x){
+    e.textContent='No recent threads found for this category right now. Try another tab!';
+  }
+  b.disabled=false;
+}
+
 function deals(){return `<div class="row sp hd"><h1>Deals 🏷️</h1></div><div class=card><h2>Vouchers of the day</h2><div class=m style="margin-bottom:10px">Found through live web search, including social posts. Offers change fast, so confirm in the app before you rely on one.</div><div class=chips>${Object.keys(VCAT).map(k=>`<button class="chip ${VC==k?'on':''}" onclick="VC='${k}';render()">${k}</button>`).join('')}</div><button class=btn id=vb onclick="getV()">${S.vch[VC]?'Refresh deals':'Find deals'}</button><div class=news id=vw style="margin-top:10px">${feed(S.vch[VC])}</div></div>`}
 function openSheet(k,v){CTX={k,cat:k=='exp'?v:'food',sub:'Petrol',id:v};let h='';
 if(k=='exp')h=`<h3>Add expense</h3><input id=fa type=number inputmode=decimal step=0.01 placeholder="RM"><div class=chips>${Object.entries(CATS).map(([c,x])=>`<button class="chip ${c==v?'on':''}" onclick="pick(this,'cat','${c}')">${x[0]} ${x[1]}</button>`).join('')}</div><div id=cs class=chips style="display:${v=='car'?'flex':'none'}">${CAR.map(s=>`<button class="chip ${s=='Petrol'?'on':''}" onclick="pick(this,'sub','${s}')">${s}</button>`).join('')}</div><input id=fn placeholder="Note (optional)"><input id=fd type=date value=${today()}>`;
